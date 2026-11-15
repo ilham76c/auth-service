@@ -358,3 +358,57 @@ func (r *UserRepository) IsEmailVerified(
 
 	return verified, nil
 }
+
+func (r *UserRepository) FindByID(
+	ctx context.Context,
+	id int,
+) (*model.User, error) {
+	query := `
+        SELECT
+            id,
+            uuid::text,
+            username,
+            firstname,
+            lastname,
+            email,
+            is_active
+        FROM mydream.users
+        WHERE id = $1
+          AND deleted_at IS NULL
+        LIMIT 1
+    `
+
+	var (
+		u         model.User
+		email     sql.NullString
+		firstname sql.NullString
+		lastname  sql.NullString
+	)
+
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&u.ID,
+		&u.UUID,
+		&u.Username,
+		&firstname,
+		&lastname,
+		&email,
+		&u.IsActive,
+	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	u.Firstname = firstname.String
+	u.Lastname = lastname.String
+
+	if email.Valid {
+		u.Email = &email.String
+	}
+
+	return &u, nil
+}

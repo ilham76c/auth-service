@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"auth-service/internal/model"
 	"auth-service/internal/repository"
 )
 
@@ -89,7 +90,12 @@ func (s *OAuthService) LoginWithGoogle(
 		return nil, fmt.Errorf("find OAuth account: %w", err)
 	}
 
-	return s.issueTokens(ctx, userID)
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("find user by ID: %w", err)
+	}
+
+	return s.issueTokens(ctx, user)
 }
 
 func (s *OAuthService) createGoogleUser(
@@ -133,10 +139,10 @@ func (s *OAuthService) createGoogleUser(
 
 func (s *OAuthService) issueTokens(
 	ctx context.Context,
-	userID int,
+	user *model.User,
 ) (*TokenPair, error) {
 	accessToken, err := s.jwt.GenerateToken(
-		fmt.Sprint(userID),
+		fmt.Sprint(user.ID),
 		[]string{},
 	)
 	if err != nil {
@@ -150,7 +156,7 @@ func (s *OAuthService) issueTokens(
 
 	err = s.refreshRepo.Create(
 		ctx,
-		userID,
+		user.ID,
 		HashRefreshToken(refreshToken),
 		time.Now().Add(RefreshTokenExpiry),
 	)
@@ -162,5 +168,6 @@ func (s *OAuthService) issueTokens(
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		ExpiresIn:    int64(TokenExpiry.Seconds()),
+		User:         user,
 	}, nil
 }

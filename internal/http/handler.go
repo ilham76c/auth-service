@@ -63,6 +63,15 @@ func (h *Handler) Login(c *gin.Context) {
 		"refresh_token": tokens.RefreshToken,
 		"token_type":    "Bearer",
 		"expires_in":    tokens.ExpiresIn,
+		"user": gin.H{
+			"id":        tokens.User.ID,
+			"uuid":      tokens.User.UUID,
+			"username":  tokens.User.Username,
+			"firstname": tokens.User.Firstname,
+			"lastname":  tokens.User.Lastname,
+			"email":     tokens.User.Email,
+			"is_active": tokens.User.IsActive,
+		},
 	})
 }
 
@@ -351,6 +360,15 @@ func (h *Handler) OAuthLogin(c *gin.Context) {
 		"refresh_token": tokens.RefreshToken,
 		"token_type":    "Bearer",
 		"expires_in":    tokens.ExpiresIn,
+		"user": gin.H{
+			"id":        tokens.User.ID,
+			"uuid":      tokens.User.UUID,
+			"username":  tokens.User.Username,
+			"firstname": tokens.User.Firstname,
+			"lastname":  tokens.User.Lastname,
+			"email":     tokens.User.Email,
+			"is_active": tokens.User.IsActive,
+		},
 	})
 }
 

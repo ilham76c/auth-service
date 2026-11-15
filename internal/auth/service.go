@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"auth-service/internal/model"
 	"auth-service/internal/repository"
 	"auth-service/internal/security"
 )
@@ -18,6 +19,7 @@ type TokenPair struct {
 	AccessToken  string
 	RefreshToken string
 	ExpiresIn    int64
+	User         *model.User
 }
 
 type Service struct {
@@ -84,6 +86,7 @@ func (s *Service) Login(
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		ExpiresIn:    int64(TokenExpiry.Seconds()),
+		User:         u,
 	}, nil
 }
 
