@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"auth-service/internal/email"
 	"auth-service/internal/model"
 	"auth-service/internal/repository"
 	"auth-service/internal/security"
@@ -26,17 +27,23 @@ type Service struct {
 	jwt         *JWTService
 	userRepo    *repository.UserRepository
 	refreshRepo *repository.RefreshTokenRepository
+	deviceRepo  *repository.DeviceRepository
+	emailSvc    email.Service
 }
 
 func NewService(
 	jwt *JWTService,
 	userRepo *repository.UserRepository,
 	refreshRepo *repository.RefreshTokenRepository,
+	deviceRepo *repository.DeviceRepository,
+	emailSvc email.Service,
 ) *Service {
 	return &Service{
 		jwt:         jwt,
 		userRepo:    userRepo,
 		refreshRepo: refreshRepo,
+		deviceRepo:  deviceRepo,
+		emailSvc:    emailSvc,
 	}
 }
 
@@ -44,6 +51,7 @@ func (s *Service) Login(
 	ctx context.Context,
 	email string,
 	password string,
+	deviceInfo model.DeviceInfo,
 ) (*TokenPair, error) {
 	u, err := s.userRepo.FindByEmail(email)
 	if err != nil {
@@ -57,6 +65,38 @@ func (s *Service) Login(
 	valid, err := security.VerifyPassword(password, *u.PasswordHash)
 	if err != nil || !valid {
 		return nil, ErrInvalidCredential
+	}
+
+	device := &model.Device{
+		UserID:     u.ID,
+		DeviceID:   deviceInfo.DeviceID,
+		DeviceName: deviceInfo.DeviceName,
+		Browser:    deviceInfo.Browser,
+		OS:         deviceInfo.OS,
+		LastIP:     deviceInfo.IP,
+	}
+
+	isNewDevice, err := s.deviceRepo.Upsert(ctx, device)
+	if err != nil {
+		return nil, fmt.Errorf("record login device: %w", err)
+	}
+
+	if isNewDevice {
+		if u.Email != nil {
+			err := s.emailSvc.SendNewDeviceLoginEmail(
+				*u.Email,
+				deviceInfo.DeviceName,
+				deviceInfo.Browser,
+				deviceInfo.OS,
+				deviceInfo.IP,
+				time.Now(),
+			)
+
+			if err != nil {
+				// Jangan gagalkan login hanya karena email notifikasi gagal.
+				fmt.Printf("Failed to send new device notification: %v\n", err)
+			}
+		}
 	}
 
 	accessToken, err := s.jwt.GenerateToken(

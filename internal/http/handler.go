@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"auth-service/internal/auth"
+	"auth-service/internal/model"
 	"auth-service/internal/user"
 
 	"github.com/gin-gonic/gin"
@@ -33,6 +34,7 @@ func NewHandler(
 type LoginRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required"`
+	DeviceID string `json:"device_id" binding:"required,uuid"`
 }
 
 func (h *Handler) Login(c *gin.Context) {
@@ -45,10 +47,19 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
+	deviceInfo := model.DeviceInfo{
+		DeviceID:   req.DeviceID,
+		DeviceName: c.Request.UserAgent(),
+		Browser:    "",
+		OS:         "",
+		IP:         c.ClientIP(),
+	}
+
 	tokens, err := h.auth.Login(
 		c.Request.Context(),
 		req.Email,
 		req.Password,
+		deviceInfo,
 	)
 
 	if err != nil {

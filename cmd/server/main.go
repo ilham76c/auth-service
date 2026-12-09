@@ -40,6 +40,7 @@ func main() {
 
 	oauthRepo := repository.NewOAuthRepository(db)
 	userRepo := repository.NewUserRepository(db)
+	deviceRepo := repository.NewDeviceRepository(db)
 	refreshRepo := repository.NewRefreshTokenRepository(db)
 	verificationRepo := repository.NewEmailVerificationRepository(db)
 	statusRepo := repository.NewRegistrationStatusRepository(db)
@@ -74,6 +75,8 @@ func main() {
 		jwtSvc,
 		userRepo,
 		refreshRepo,
+		deviceRepo,
+		smtpSvc,
 	)
 
 	router := httpLayer.SetupRouter(
