@@ -38,6 +38,7 @@ func main() {
 		log.Fatalf("Google verifier initialization failed: %v", err)
 	}
 
+	githubVerifier := auth.NewGitHubVerifier()
 	oauthRepo := repository.NewOAuthRepository(db)
 	userRepo := repository.NewUserRepository(db)
 	deviceRepo := repository.NewDeviceRepository(db)
@@ -48,6 +49,7 @@ func main() {
 	oauthSvc := auth.NewOAuthService(
 		db,
 		googleVerifier,
+		githubVerifier,
 		userRepo,
 		oauthRepo,
 		refreshRepo,

@@ -11,17 +11,10 @@ import (
 	"auth-service/internal/repository"
 )
 
-var ErrOAuthEmailAlreadyRegistered = errors.New(
-	"email already registered with another authentication method",
-)
-
-var ErrOAuthEmailNotVerified = errors.New(
-	"email address has not been verified",
-)
-
 type OAuthService struct {
 	db          *sql.DB
 	google      *GoogleVerifier
+	github      *GitHubVerifier
 	userRepo    *repository.UserRepository
 	oauthRepo   *repository.OAuthRepository
 	refreshRepo *repository.RefreshTokenRepository
@@ -31,6 +24,7 @@ type OAuthService struct {
 func NewOAuthService(
 	db *sql.DB,
 	google *GoogleVerifier,
+	github *GitHubVerifier,
 	userRepo *repository.UserRepository,
 	oauthRepo *repository.OAuthRepository,
 	refreshRepo *repository.RefreshTokenRepository,
@@ -39,6 +33,7 @@ func NewOAuthService(
 	return &OAuthService{
 		db:          db,
 		google:      google,
+		github:      github,
 		userRepo:    userRepo,
 		oauthRepo:   oauthRepo,
 		refreshRepo: refreshRepo,
@@ -170,4 +165,96 @@ func (s *OAuthService) issueTokens(
 		ExpiresIn:    int64(TokenExpiry.Seconds()),
 		User:         user,
 	}, nil
+}
+
+func (s *OAuthService) LoginWithGitHub(
+	ctx context.Context,
+	accessToken string,
+) (*TokenPair, error) {
+	identity, err := s.github.Verify(ctx, accessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	userID, err := s.oauthRepo.FindUserIDByProviderUserID(
+		ctx,
+		"github",
+		identity.ProviderUserID,
+	)
+
+	switch {
+	case err == nil:
+		// GitHub account sudah terhubung.
+
+	case errors.Is(err, repository.ErrOAuthAccountNotFound):
+		// Periksa apakah email sudah dimiliki akun lain.
+		existingUser, emailErr := s.userRepo.FindByEmail(identity.Email)
+
+		if emailErr == nil {
+			if !existingUser.IsActive {
+				return nil, ErrOAuthEmailNotVerified
+			}
+
+			return nil, ErrOAuthEmailAlreadyRegistered
+		}
+
+		if !errors.Is(emailErr, repository.ErrUserNotFound) {
+			return nil, fmt.Errorf("find existing user: %w", emailErr)
+		}
+
+		// Buat user dan OAuth account dalam satu transaksi.
+		userID, err = s.createGitHubUser(ctx, identity)
+		if err != nil {
+			return nil, err
+		}
+
+	default:
+		return nil, fmt.Errorf("find OAuth account: %w", err)
+	}
+
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("find user by ID: %w", err)
+	}
+
+	return s.issueTokens(ctx, user)
+}
+
+func (s *OAuthService) createGitHubUser(
+	ctx context.Context,
+	identity *GitHubIdentity,
+) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin OAuth transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	u, err := s.userRepo.CreateOAuthUserTx(
+		ctx,
+		tx,
+		identity.Email,
+		identity.Firstname,
+		identity.Lastname,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("create OAuth user: %w", err)
+	}
+
+	err = s.oauthRepo.CreateAccountTx(
+		ctx,
+		tx,
+		u.ID,
+		"github",
+		identity.ProviderUserID,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("create OAuth account: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit OAuth transaction: %w", err)
+	}
+
+	return u.ID, nil
 }
